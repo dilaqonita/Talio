@@ -53,6 +53,7 @@ export default function Baca() {
   const engine = useRef<Engine | null>(null)
   const lastSaved = useRef('')
   const nav = useNavigate()
+  const toast = useToast()
 
   // Muat data buku, lalu isinya sesuai sumbernya.
   useEffect(() => {
@@ -113,22 +114,70 @@ export default function Baca() {
   const t = THEMES[look.theme]
   const kind = d?.uploadFormat || (text !== null ? 'text' : '')
 
-  // Halaman buku (cetak) yang kira-kira sudah dicapai, untuk ditawarkan saat keluar.
-  function bookPage() {
-    if (!d) return 0
-    const total = d.book.totalPages
-    if (kind === 'pdf') return total ? Math.min(total, prog.cur) : prog.cur
-    return total ? Math.round(prog.frac * total) : 0
-  }
+  // Halaman buku (cetak) yang sedang dibaca. Layar ponsel lebih kecil dari halaman buku,
+  // jadi untuk teks & EPUB posisinya diubah ke nomor halaman buku supaya sama dengan tracker.
+  const total = d ? (kind === 'pdf' ? prog.total : d.book.totalPages || prog.total) : 0
+  const page = !d || !prog.total ? 0
+    : kind === 'pdf' || !d.book.totalPages ? prog.cur
+    : Math.min(total, Math.max(1, Math.ceil(prog.frac * total)))
+
+  // ---------- Tracker otomatis ----------
+  // Setiap pindah halaman (setelah benar-benar membalik, bukan hanya membuka) dan setiap menit,
+  // halaman & lama membaca dikirim ke server dan digabung ke catatan hari ini.
+  const firstPos = useRef('')
+  const turned = useRef(false)
+  const sentAt = useRef(startedAt)
+  const startPage = useRef(-1)
+  useEffect(() => {
+    if (!prog.pos) return
+    if (!firstPos.current) firstPos.current = prog.pos
+    else if (prog.pos !== firstPos.current) turned.current = true
+  }, [prog.pos])
+  useEffect(() => { if (d && startPage.current < 0) startPage.current = d.book.currentPage }, [d])
+
+  const progressBody = useCallback(() => {
+    const m = Math.floor((Date.now() - sentAt.current) / 60000)
+    sentAt.current += m * 60000
+    return { page: turned.current ? page : 0, minutes: m }
+  }, [page])
+  const sendProgress = useCallback(async () => {
+    if (!d) return null
+    const body = progressBody()
+    if (!body.page && !body.minutes) return null
+    return api.post<{ book: BookDetail['book']; logged: boolean }>(`/api/books/${d.book.id}/progress`, body).catch(() => null)
+  }, [d, progressBody])
+
+  useEffect(() => {
+    if (!turned.current || !page) return
+    const t = window.setTimeout(sendProgress, 2000)
+    return () => window.clearTimeout(t)
+  }, [page, sendProgress])
+  useEffect(() => {
+    const t = window.setInterval(sendProgress, 60000)
+    return () => window.clearInterval(t)
+  }, [sendProgress])
+  // Tab ditutup atau aplikasi ditinggal: kirim lewat sendBeacon supaya tetap sampai.
+  useEffect(() => {
+    if (!d) return
+    const flush = () => {
+      if (document.visibilityState !== 'hidden') return
+      const body = progressBody()
+      if (body.page || body.minutes) navigator.sendBeacon(`/api/books/${d.book.id}/progress`, new Blob([JSON.stringify(body)], { type: 'application/json' }))
+      if (prog.pos) navigator.sendBeacon(`/api/books/${d.book.id}/pos`, new Blob([JSON.stringify({ readPos: prog.pos })], { type: 'application/json' }))
+    }
+    document.addEventListener('visibilitychange', flush)
+    return () => document.removeEventListener('visibilitychange', flush)
+  }, [d, progressBody, prog.pos])
 
   async function leave() {
     if (!d) return nav(-1)
     await savePos(prog.pos)
-    const p = bookPage()
-    const m = Math.max(1, Math.round((Date.now() - startedAt) / 60000))
-    if (p > d.book.currentPage && d.book.status !== 'done' && Date.now() - startedAt > 60000) {
-      nav(`/buku/${d.book.id}?catat=1&menit=${m}&hal=${p}`, { replace: true })
-    } else nav(`/buku/${d.book.id}`, { replace: true })
+    const r = await sendProgress()
+    const now = r?.book.currentPage ?? 0
+    if (r?.logged && now > startPage.current) {
+      toast({ text: `Tercatat sampai hal. ${now}`, action: { label: 'ubah', run: () => nav(`/buku/${d.book.id}?catatan=1`) } })
+    }
+    nav(`/buku/${d.book.id}`, { replace: true })
   }
 
   if (error) {
@@ -175,11 +224,11 @@ export default function Baca() {
           {kind === 'pdf' ? (
             <span className="row" style={{ gap: 4 }}>
               <button aria-label="Halaman sebelumnya" onClick={() => engine.current?.prev()} style={pdfNav(t.track)}>‹</button>
-              Hal. {prog.cur} / {prog.total}
+              Hal. {page} / {total}
               <button aria-label="Halaman berikutnya" onClick={() => engine.current?.next()} style={pdfNav(t.track)}>›</button>
             </span>
           ) : (
-            <span>{prog.total ? `Hal. ${prog.cur} / ${prog.total}` : 'Menghitung halaman…'}</span>
+            <span>{page ? `Hal. ${page} / ${total}` : 'Menghitung halaman…'}</span>
           )}
           <span style={{ opacity: 0.65 }}>{minutes} mnt membaca</span>
           <button onClick={() => setSheet(true)} aria-label="Pengaturan tampilan" style={{ width: 44, height: 36, borderRadius: 10, border: 0, fontSize: 15, fontWeight: 800, background: 'var(--acc)', color: '#fff' }}>Aa</button>
@@ -230,6 +279,8 @@ function TextReader({ text, look, initial, engine, report }: ReaderProps & { tex
   const [pages, setPages] = useState(1)
   const [page, setPage] = useState(0)
   const frac = useRef(initial.startsWith('t:') ? Number(initial.slice(2)) || 0 : 0)
+  // Sebelum halaman selesai diukur, posisi tersimpan jangan ditimpa dengan halaman 1.
+  const ready = useRef(false)
 
   const blocks = useMemo(() => text.replace(/\r/g, '').split(/\n\s*\n/).map((p) => p.trim()).filter((p) => p && !/^\[Illustration/i.test(p)).map((p) => {
     const one = p.replace(/\s*\n\s*/g, ' ')
@@ -243,12 +294,14 @@ function TextReader({ text, look, initial, engine, report }: ReaderProps & { tex
       if (!box.current || !inner.current) return
       const width = box.current.clientWidth - 56
       setW(width)
-      requestAnimationFrame(() => {
-        if (!inner.current) return
+      // Tunggu dua frame: lebar kolom baru dipakai browser setelah React merender ulang.
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (!inner.current || width <= 0) return
         const n = Math.max(1, Math.round((inner.current.scrollWidth + GAP) / (width + GAP)))
         setPages(n)
         setPage(Math.min(n - 1, Math.round(frac.current * (n - 1))))
-      })
+        ready.current = true
+      }))
     }
     measure()
     const ro = new ResizeObserver(measure)
@@ -264,6 +317,7 @@ function TextReader({ text, look, initial, engine, report }: ReaderProps & { tex
   }, [pages, engine])
 
   useEffect(() => {
+    if (!ready.current) return
     const f = pages > 1 ? page / (pages - 1) : 0
     frac.current = f
     report({ cur: page + 1, total: pages, frac: f, pos: `t:${f.toFixed(5)}` })

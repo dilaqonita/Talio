@@ -76,7 +76,7 @@ input, textarea, select { font: inherit; font-size: 16px; color: var(--ink); }
 .btn {
   height: 52px; padding: 0 18px; border-radius: 14px; border: 0;
   background: var(--acc); color: #fff; font-weight: 800; font-size: 15px;
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap;
 }
 .btn:hover { background: var(--acc-dark); color: #fff; }
 .btn:disabled { background: #EFE7DD; color: #A89D92; }
@@ -84,7 +84,7 @@ input, textarea, select { font: inherit; font-size: 16px; color: var(--ink); }
 .btn.ghost:hover { background: var(--soft); }
 .btn.soft { background: var(--soft); color: var(--ink); }
 .btn.danger-outline { background: #fff; color: var(--acc); border: 1px solid var(--acc-3); }
-.btn.pill { height: 46px; border-radius: 999px; font-size: 14px; }
+.btn.pill { height: 46px; border-radius: 999px; font-size: 14px; padding: 0 14px; }
 .btn.tint { background: var(--acc-btn); color: var(--acc-ink); }
 .btn.tint:hover { background: #E2C3BE; color: var(--acc-ink); }
 .btn.line { background: transparent; color: var(--ink); border: 1.5px solid var(--ink); }
@@ -191,6 +191,45 @@ textarea.input { height: auto; padding: 12px 16px; line-height: 1.45; resize: no
 .free-row { display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; margin: 0 -20px; padding: 0 20px 4px; }
 .free-row::-webkit-scrollbar { display: none; }
 
+/* ======================= Tablet & layar lebar ======================= */
+/* Mulai tablet (>= 600px): isi tidak lagi melebar penuh, dan halaman layar penuh tetap di tengah. */
+@media (min-width: 600px) {
+  .fokus { padding-left: max(22px, calc((100% - 600px) / 2)) !important; padding-right: max(22px, calc((100% - 600px) / 2)) !important; }
+  .solo .page { max-width: 720px; margin: 0 auto; }
+  .overlay { align-items: center; }
+  .sheet { max-width: 540px; border-radius: 24px; max-height: 86vh; }
+}
+
+/* Tablet tegak (600-899px): navigasi jadi rel ikon di kiri, isi satu kolom yang lega. */
+@media (min-width: 600px) and (max-width: 899px) {
+  body { background: var(--bg); }
+  .main { margin-left: 92px; }
+  .nav, .nav.desk-only {
+    display: flex !important; position: fixed; top: 0; bottom: 0; left: 0; transform: none;
+    width: 92px; height: auto; border-radius: 0; border: 0; border-right: 1px solid var(--line); box-shadow: none;
+    flex-direction: column; justify-content: flex-start; align-items: center; gap: 6px; padding: 22px 8px;
+  }
+  .nav a { min-width: 0; width: 76px; padding: 9px 4px; border-radius: 14px; text-align: center; }
+  .nav a:hover { background: var(--soft); color: var(--ink); }
+  .nav a.active { background: var(--acc-tint); }
+  .nav a.plus { order: -1; width: 52px; height: 52px; margin: 0 0 14px; border-radius: 16px; background: var(--acc); color: #fff; }
+  .nav-extra { display: flex !important; }
+  .page { max-width: 720px; margin: 0 auto; padding: 32px 36px 48px !important; gap: 18px; }
+  .h1 { font-size: 42px; }
+  .results { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+  .free-row { margin: 0; padding: 0 0 4px; }
+  .toast { bottom: 24px; left: calc(50% + 46px); }
+  .solo .toast { left: 50%; }
+
+  .welcome-art { height: 380px; }
+  .welcome-brand { top: 40px; left: 48px; }
+  .welcome-spines { left: 48px; }
+  .welcome-art img { width: auto !important; height: 330px !important; right: 48px !important; }
+  .welcome-body { padding: 48px; max-width: 640px; gap: 22px; }
+  .welcome-title { font-size: 48px; line-height: 1.05; }
+  .welcome-btn { align-self: flex-start; min-width: 240px; height: 56px; font-size: 16px; }
+}
+
 /* ======================= Laptop & layar lebar ======================= */
 @media (min-width: 900px) {
   body { background: var(--bg); }
@@ -230,8 +269,6 @@ textarea.input { height: auto; padding: 12px 16px; line-height: 1.45; resize: no
   .results { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; }
   .free-row { margin: 0; padding: 0 0 4px; }
 
-  .overlay { align-items: center; }
-  .sheet { max-width: 540px; border-radius: 24px; max-height: 86vh; }
   .toast { bottom: 24px; left: calc(50% + 116px); }
   .solo .toast, .welcome ~ .toast { left: 50%; }
 

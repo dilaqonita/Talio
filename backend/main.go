@@ -85,6 +85,8 @@ func main() {
 
 	// Catatan bacaan (CRUD)
 	mux.HandleFunc("POST /api/books/{id}/sessions", auth(app.handleAddSession))
+	mux.HandleFunc("POST /api/books/{id}/progress", auth(app.handleProgress))
+	mux.HandleFunc("POST /api/books/{id}/pos", auth(app.handleSavePos))
 	mux.HandleFunc("PATCH /api/sessions/{id}", auth(app.handleUpdateSession))
 	mux.HandleFunc("DELETE /api/sessions/{id}", auth(app.handleDeleteSession))
 

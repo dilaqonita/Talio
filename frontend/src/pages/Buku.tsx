@@ -38,6 +38,7 @@ export default function Buku() {
     if (!d) return
     if (params.get('catat')) setSheet({ t: 'log', minutes: Number(params.get('menit')) || undefined, page: Number(params.get('hal')) || undefined })
     else if (params.get('kutipan')) setSheet({ t: 'quote' })
+    else if (params.get('catatan')) setSheet({ t: 'sessions' })
     if (params.size) setParams({}, { replace: true })
   }, [d, params, setParams])
 
@@ -240,11 +241,13 @@ function MenuRow({ label, onClick }: { label: string; onClick: () => void }) {
 
 function LogSheet({ book, minutes, startPage, onClose, onSaved }: { book: Book; minutes?: number; startPage?: number; onClose: () => void; onSaved: (pages: number, streak: number, end: number) => void }) {
   const max = book.totalPages || 99999
-  const [page, setPage] = useState(Math.min(max, startPage && startPage > book.currentPage ? startPage : book.currentPage + 20))
+  // Kosongkan tebakan: isi awal = halaman terakhir, angkanya langsung terpilih supaya tinggal diketik.
+  const [page, setPage] = useState(Math.min(max, startPage && startPage > book.currentPage ? startPage : book.currentPage))
   const [min, setMin] = useState(minutes ?? 30)
   const [busy, setBusy] = useState(false)
   const toast = useToast()
   const gain = page - book.currentPage
+  const bump = (n: number) => setPage((p) => Math.max(book.currentPage, Math.min(max, p + n)))
 
   async function save() {
     if (gain <= 0) return
@@ -260,15 +263,26 @@ function LogSheet({ book, minutes, startPage, onClose, onSaved }: { book: Book; 
 
   return (
     <Sheet title="Sampai halaman berapa?" onClose={onClose}>
-      <div className="between" style={{ background: 'var(--bg)', borderRadius: 16, padding: 10 }}>
-        <button onClick={() => setPage(Math.max(book.currentPage, page - 5))} aria-label="Kurangi 5 halaman" style={{ width: 52, height: 52, borderRadius: 12, border: 0, background: '#fff', fontSize: 20 }}>−5</button>
-        <div style={{ textAlign: 'center' }}>
-          <input aria-label="Halaman terakhir" inputMode="numeric" value={page} onChange={(e) => setPage(Math.min(max, Number(e.target.value.replace(/\D/g, '')) || 0))}
-            className="num" style={{ fontSize: 40, width: 130, textAlign: 'center', border: 0, background: 'transparent', outline: 'none', padding: 0 }} />
-          <div style={{ fontSize: 13, color: 'var(--acc)', fontWeight: 700 }}>{gain > 0 ? `+${gain} halaman` : `terakhir hal. ${book.currentPage}`}</div>
+      <form onSubmit={(e) => { e.preventDefault(); save() }} className="stack" style={{ gap: 10 }}>
+        <label className="row" style={{ gap: 10, height: 76, padding: '0 18px', borderRadius: 16, border: '2px solid var(--acc)', background: '#fff', cursor: 'text' }}>
+          <span className="mono" style={{ fontSize: 13 }}>hal.</span>
+          <input aria-label="Halaman terakhir yang dibaca" inputMode="numeric" autoFocus onFocus={(e) => e.target.select()}
+            value={page || ''} onChange={(e) => setPage(Math.min(max, Number(e.target.value.replace(/\D/g, '')) || 0))}
+            className="num" style={{ flex: 1, minWidth: 0, fontSize: 40, border: 0, background: 'transparent', outline: 'none', padding: 0 }} />
+          {book.totalPages > 0 && <span className="muted" style={{ fontSize: 14, fontWeight: 700 }}>dari {book.totalPages}</span>}
+        </label>
+        <div className="between">
+          <span style={{ fontSize: 13, color: gain > 0 ? 'var(--acc)' : 'var(--muted)', fontWeight: 700 }}>
+            {gain > 0 ? `+${gain} halaman` : `terakhir tercatat hal. ${book.currentPage}`}
+          </span>
+          <div className="row" style={{ gap: 6 }}>
+            {[-1, 1, 5, 10].map((n) => (
+              <button type="button" key={n} onClick={() => bump(n)} aria-label={`${n > 0 ? 'Tambah' : 'Kurangi'} ${Math.abs(n)} halaman`}
+                style={{ height: 36, minWidth: 44, padding: '0 10px', borderRadius: 10, border: '1px solid var(--line)', background: '#fff', fontWeight: 800, fontSize: 13 }}>{n > 0 ? `+${n}` : n}</button>
+            ))}
+          </div>
         </div>
-        <button onClick={() => setPage(Math.min(max, page + 5))} aria-label="Tambah 5 halaman" style={{ width: 52, height: 52, borderRadius: 12, border: 0, background: 'var(--acc)', color: '#fff', fontSize: 20 }}>+5</button>
-      </div>
+      </form>
       <div>
         <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>Berapa lama? <span className="muted" style={{ fontWeight: 500 }}>(opsional)</span></div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>

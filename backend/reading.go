@@ -231,3 +231,71 @@ func (a *App) handleDeleteQuote(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
+
+// POST /api/books/{id}/progress {"page": 4, "minutes": 2}
+// Dipanggil otomatis oleh layar baca Talio, jadi tidak perlu "catat bacaan" manual.
+// Semua bacaan satu buku di hari yang sama digabung ke satu catatan; kalau kurang tepat,
+// catatannya bisa diubah atau dihapus seperti catatan biasa.
+func (a *App) handleProgress(w http.ResponseWriter, r *http.Request) {
+	uid := userID(r)
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "ID tidak valid.")
+		return
+	}
+	b, err := a.getBook(uid, id)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "Buku tidak ditemukan.")
+		return
+	}
+	var in struct {
+		Page    int `json:"page"`
+		Minutes int `json:"minutes"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	in.Minutes = min(max(in.Minutes, 0), 600)
+	if b.TotalPages > 0 && in.Page > b.TotalPages {
+		in.Page = b.TotalPages
+	}
+	// Buku yang sudah selesai tidak diubah (misalnya sedang membaca ulang bagian favorit).
+	if b.Status == "done" {
+		writeJSON(w, http.StatusOK, map[string]any{"book": b, "logged": false})
+		return
+	}
+
+	date := today()
+	var sid int64
+	err = a.db.QueryRow(`SELECT id FROM reading_sessions WHERE book_id = ? AND user_id = ? AND date = ?
+		ORDER BY id DESC LIMIT 1`, id, uid, date).Scan(&sid)
+	hasToday := err == nil
+	moved := in.Page > b.CurrentPage
+
+	switch {
+	case hasToday && moved:
+		_, err = a.db.Exec(`UPDATE reading_sessions SET end_page = ?, minutes = minutes + ? WHERE id = ?`, in.Page, in.Minutes, sid)
+	case hasToday:
+		_, err = a.db.Exec(`UPDATE reading_sessions SET minutes = minutes + ? WHERE id = ?`, in.Minutes, sid)
+	case moved:
+		_, err = a.db.Exec(`INSERT INTO reading_sessions (user_id, book_id, date, start_page, end_page, minutes)
+			VALUES (?,?,?,?,?,?)`, uid, id, date, b.CurrentPage, in.Page, in.Minutes)
+	default:
+		// Belum maju satu halaman pun dan belum ada catatan hari ini: tidak ada yang dicatat.
+		writeJSON(w, http.StatusOK, map[string]any{"book": b, "logged": false})
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Gagal menyimpan.")
+		return
+	}
+	if moved {
+		_, _ = a.db.Exec(`UPDATE books SET current_page = ?,
+			status = CASE WHEN status = 'wishlist' THEN 'reading' ELSE status END,
+			started_at = CASE WHEN started_at IS NULL OR started_at > ? THEN ? ELSE started_at END,
+			updated_at = datetime('now')
+			WHERE id = ? AND user_id = ?`, in.Page, date, date, id, uid)
+	}
+	b, _ = a.getBook(uid, id)
+	writeJSON(w, http.StatusOK, map[string]any{"book": b, "logged": true})
+}

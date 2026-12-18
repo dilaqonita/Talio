@@ -461,3 +461,22 @@ func (a *App) goalFor(uid int64, year int) int {
 	}
 	return t
 }
+
+// POST /api/books/{id}/pos {"readPos": "t:0.01234"} — posisi baca terakhir. Dipakai layar baca
+// lewat navigator.sendBeacon saat tab ditutup (sendBeacon hanya bisa POST).
+func (a *App) handleSavePos(w http.ResponseWriter, r *http.Request) {
+	uid := userID(r)
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "ID tidak valid.")
+		return
+	}
+	var in struct {
+		ReadPos string `json:"readPos"`
+	}
+	if !readJSON(w, r, &in) || len(in.ReadPos) > 500 {
+		return
+	}
+	_, _ = a.db.Exec(`UPDATE books SET read_pos = ? WHERE id = ? AND user_id = ?`, in.ReadPos, id, uid)
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}

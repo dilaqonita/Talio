@@ -160,7 +160,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
 
 // ---------- Toast dengan tombol "batalkan" ----------
 
-interface ToastMsg { text: string; undo?: () => void }
+interface ToastMsg { text: string; undo?: () => void; action?: { label: string; run: () => void } }
 const ToastCtx = createContext<(t: ToastMsg | string) => void>(() => {})
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -170,7 +170,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     const m = typeof t === 'string' ? { text: t } : t
     setMsg(m)
     window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => setMsg(null), m.undo ? 6000 : 3500)
+    timer.current = window.setTimeout(() => setMsg(null), m.undo || m.action ? 6000 : 3500)
   }, [])
   return (
     <ToastCtx.Provider value={show}>
@@ -180,6 +180,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <span>{msg.text}</span>
           {msg.undo && (
             <button onClick={() => { msg.undo?.(); setMsg(null) }}>batalkan</button>
+          )}
+          {msg.action && (
+            <button onClick={() => { msg.action?.run(); setMsg(null) }}>{msg.action.label}</button>
           )}
         </div>
       )}

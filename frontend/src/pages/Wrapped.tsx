@@ -75,6 +75,8 @@ export default function Wrapped() {
 
   return (
     <div style={{ position: 'relative', minHeight: '100vh', overflow: 'hidden', color: '#fff', background: BGS[i], transition: 'background .3s' }}>
+      {/* Warna latar penuh layar; isi slide tetap seukuran story (di tengah pada tablet & laptop). */}
+      <div style={{ position: 'relative', minHeight: '100vh', maxWidth: 520, margin: '0 auto' }}>
       <div style={{ position: 'absolute', top: 14, left: 16, right: 16, display: 'flex', gap: 4 }}>
         {[0, 1, 2, 3].map((n) => <div key={n} style={{ flex: 1, height: 3, borderRadius: 9, background: n <= i ? '#fff' : 'rgba(255,255,255,.35)' }} />)}
       </div>
@@ -169,6 +171,7 @@ export default function Wrapped() {
       <button aria-label="Berikutnya" onClick={() => (i < 3 ? setI(i + 1) : nav('/statistik'))} style={{ position: 'absolute', right: 0, top: 80, bottom: 0, width: '70%', border: 0, background: 'transparent', zIndex: 1 }} />
       <div style={{ position: 'absolute', bottom: 28, left: 0, right: 0, textAlign: 'center', fontSize: 12, fontWeight: 600, opacity: 0.75, pointerEvents: 'none' }}>
         {i < 3 ? 'Ketuk kanan untuk lanjut, kiri untuk kembali' : 'Ketuk kanan untuk menutup'}
+      </div>
       </div>
     </div>
   )
