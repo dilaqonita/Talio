@@ -168,23 +168,28 @@ func (a *App) handleSearch(w http.ResponseWriter, r *http.Request) {
 		results = free
 	}
 
-	// Tandai buku yang sudah ada di rak.
+	a.markInLibrary(uid, results)
+	writeJSON(w, http.StatusOK, results)
+}
+
+// markInLibrary mengisi InLibrary dengan id buku kalau sudah ada di rak user.
+func (a *App) markInLibrary(uid int64, results []SearchResult) {
 	rows, err := a.db.Query(`SELECT id, source, source_id FROM books WHERE user_id = ?`, uid)
-	if err == nil {
-		have := map[string]int64{}
-		for rows.Next() {
-			var id int64
-			var src, sid string
-			if rows.Scan(&id, &src, &sid) == nil {
-				have[src+":"+sid] = id
-			}
-		}
-		rows.Close()
-		for i := range results {
-			results[i].InLibrary = have[results[i].Source+":"+results[i].SourceID]
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	have := map[string]int64{}
+	for rows.Next() {
+		var id int64
+		var src, sid string
+		if rows.Scan(&id, &src, &sid) == nil {
+			have[src+":"+sid] = id
 		}
 	}
-	writeJSON(w, http.StatusOK, results)
+	for i := range results {
+		results[i].InLibrary = have[results[i].Source+":"+results[i].SourceID]
+	}
 }
 
 // Trending disimpan di memori 1 jam supaya tidak membebani Open Library.

@@ -33,10 +33,11 @@ export default function Beranda() {
     <div className="page" style={{ gap: 14 }}>
       <div>
         <div className="mono">{HARI[now.getDay()].toLowerCase()}, {now.getDate()} {BULAN[now.getMonth()].toLowerCase()}</div>
-        <h1 className="h1" style={{ marginTop: 8 }}>{greeting(now.getHours())}, {me?.name.toLowerCase()}.</h1>
+        <h1 className="h1" style={{ marginTop: 8 }}>{greeting(now.getHours())}{me?.name ? `, ${me.name.toLowerCase()}` : ''}.</h1>
       </div>
 
-      <div className="card stack" style={{ gap: 14 }}>
+      <div className="home-grid">
+      <div className="card stack home-main" style={{ gap: 14 }}>
         <div className="between mono">
           <span className="acc">sedang dibaca</span>
           {data.reading.length > 1 && (
@@ -101,7 +102,7 @@ export default function Beranda() {
         </div>
       </div>
 
-      <div className="grid2">
+      <div className="grid2 home-side">
         <Link to={goal.target ? '/statistik' : `/target?year=${goal.year}`} className="card tight stack" style={{ gap: 6, color: 'var(--ink)' }}>
           <span className="mono acc" style={{ fontSize: 11 }}>target {goal.year}</span>
           {goal.target ? (
@@ -125,7 +126,7 @@ export default function Beranda() {
         </Link>
       </div>
 
-      <div style={{ background: 'var(--espresso)', borderRadius: 22, padding: '16px 14px 0', color: '#F5F0E8', overflow: 'hidden' }}>
+      <div className="home-next" style={{ background: 'var(--espresso)', borderRadius: 22, padding: '16px 14px 0', color: '#F5F0E8', overflow: 'hidden' }}>
         <div className="between mono" style={{ color: '#F5F0E8' }}>
           <span>berikutnya<span style={{ color: '#C9B8AE', marginLeft: 8 }}>{data.wishCount}</span></span>
           <Link to="/rak" style={{ color: 'var(--acc-btn)' }}>ke rak ›</Link>
@@ -139,6 +140,7 @@ export default function Beranda() {
           ))}
         </div>
         <div style={{ height: 8, margin: '0 -14px', background: '#6E4E35', borderBottom: '5px solid #4E3524' }} />
+      </div>
       </div>
     </div>
   )

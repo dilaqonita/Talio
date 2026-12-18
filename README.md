@@ -15,7 +15,7 @@ Talio = *Tale* (cerita) + *Folio* (lembaran halaman).
 
 ## Teknologi
 
-- **Backend:** Go (`net/http` standar), SQLite (`modernc.org/sqlite`, tanpa CGO), bcrypt, sesi cookie
+- **Backend:** Go (`net/http` standar), SQLite (`modernc.org/sqlite`, tanpa CGO), tanpa akun (rak dikenali lewat cookie)
 - **Frontend:** React + TypeScript + Vite, CSS sendiri, epub.js, pdf.js
 
 ## Menjalankan di lokal
@@ -50,4 +50,4 @@ Untuk mengembangkan frontend dengan hot reload, biarkan backend berjalan lalu di
 
 ## Catatan hak cipta
 
-Buku yang bisa dibaca penuh tanpa unggah hanya buku domain publik dari Project Gutenberg. File yang kamu unggah disimpan privat dan hanya bisa dibuka oleh akunmu sendiri.
+Buku yang bisa dibaca penuh tanpa unggah hanya buku domain publik dari Project Gutenberg. File yang kamu unggah disimpan privat dan hanya bisa dibuka dari browser yang mengunggahnya. Buku berhak cipta yang ada di rak bisa dibaca dengan melampirkan file EPUB/PDF milikmu di halaman bukunya.

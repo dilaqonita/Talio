@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ChangeEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, HARI, parseDate, shortDate, type Book, type BookDetail, type Quote, type Session, type Shelf, type Status } from '../api'
-import { Back, Cover, Sheet, Spinner, useToast } from '../components/ui'
+import { Back, Cover, Maskot, Sheet, Spinner, useToast } from '../components/ui'
 
 type SheetState =
   | { t: 'log'; minutes?: number; page?: number }
@@ -59,7 +59,7 @@ export default function Buku() {
   }
 
   return (
-    <div className="page no-nav" style={{ gap: 18, padding: '18px 20px 32px' }}>
+    <div className="page no-nav narrow" style={{ gap: 18, padding: '18px 20px 32px' }}>
       <Back label="Rak" to="/rak" />
 
       <div className="row" style={{ gap: 16, alignItems: 'flex-end' }}>
@@ -125,6 +125,8 @@ export default function Buku() {
         </div>
       )}
       {b.status === 'done' && b.review && <div className="card" style={{ fontSize: 15 }}>{b.review}</div>}
+
+      <BookFile d={d} canRead={canRead} onChange={load} />
 
       {d.sessions.length > 0 && (
         <div>
@@ -415,5 +417,79 @@ function EditSheet({ book, onClose, onSaved }: { book: Book; onClose: () => void
       ))}
       <button className="btn" disabled={!f.title.trim()} onClick={save}>Simpan</button>
     </Sheet>
+  )
+}
+
+// Membaca buku berhak cipta di Talio: lampirkan file EPUB/PDF milik sendiri ke buku ini.
+// Bisa diganti atau dilepas lagi; catatan baca tidak ikut terhapus.
+function BookFile({ d, canRead, onChange }: { d: BookDetail; canRead: boolean; onChange: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [sure, setSure] = useState(false)
+  const toast = useToast()
+  const b = d.book
+  const attached = d.uploadId > 0 && b.source !== 'upload'
+
+  async function pick(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setBusy(true)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      await api.post(`/api/books/${b.id}/file`, fd)
+      toast('File terlampir. Bukunya bisa dibaca di sini.')
+      onChange()
+    } catch (err) {
+      toast((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function detach() {
+    try {
+      await api.del(`/api/uploads/${d.uploadId}`)
+      setSure(false)
+      onChange()
+    } catch (err) {
+      toast((err as Error).message)
+    }
+  }
+
+  const input = <input type="file" accept=".epub,.pdf,application/epub+zip,application/pdf" hidden onChange={pick} disabled={busy} />
+
+  if (attached) {
+    return (
+      <div className="card tight row" style={{ gap: 10 }}>
+        <span style={{ flex: 1, fontSize: 14, fontWeight: 700 }}>File {d.uploadFormat.toUpperCase()} terlampir</span>
+        {sure ? (
+          <>
+            <button className="link-btn" style={{ fontSize: 13, color: 'var(--muted)' }} onClick={() => setSure(false)}>batal</button>
+            <button className="link-btn" style={{ fontSize: 13 }} onClick={detach}>ya, lepas file</button>
+          </>
+        ) : (
+          <>
+            <label className="link-btn row" style={{ fontSize: 13, cursor: 'pointer' }}>{busy ? 'mengunggah…' : 'ganti'}{input}</label>
+            <button className="link-btn" style={{ fontSize: 13 }} onClick={() => setSure(true)}>lepas</button>
+          </>
+        )}
+      </div>
+    )
+  }
+  if (canRead) return null
+  return (
+    <div className="card row" style={{ gap: 14, alignItems: 'center' }}>
+      <Maskot pose="tumpuk" h={78} />
+      <div className="stack" style={{ gap: 8, flex: 1 }}>
+        <div>
+          <div className="h3" style={{ fontSize: 16 }}>Baca di Talio</div>
+          <div className="muted" style={{ fontSize: 13 }}>Lampirkan EPUB atau PDF milikmu.</div>
+        </div>
+        <label className="btn tint pill" style={{ height: 42, alignSelf: 'flex-start', cursor: busy ? 'default' : 'pointer' }}>
+          {busy ? 'Mengunggah…' : 'Pilih file'}{input}
+        </label>
+      </div>
+    </div>
   )
 }

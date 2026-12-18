@@ -20,6 +20,7 @@ export default function Cari() {
   const [chip, setChip] = useState('all')
   const [results, setResults] = useState<SearchResult[] | null>(null)
   const [trending, setTrending] = useState<SearchResult[]>([])
+  const [free, setFree] = useState<SearchResult[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [added, setAdded] = useState<Record<string, number>>({})
@@ -29,6 +30,7 @@ export default function Cari() {
 
   useEffect(() => {
     api.get<SearchResult[]>('/api/trending').then(setTrending).catch(() => {})
+    api.get<SearchResult[]>('/api/free').then(setFree).catch(() => {})
   }, [])
 
   // Cari otomatis 450 ms setelah berhenti mengetik.
@@ -76,8 +78,10 @@ export default function Cari() {
     }
   }
 
-  const list = results ?? trending
-  const heading = results ? (loading ? 'Mencari…' : `${results.length} hasil`) : trending.length ? 'Populer minggu ini' : ''
+  // Tanpa kata kunci: chip "Baca gratis" menampilkan semua buku yang bisa dibaca penuh di Talio.
+  const freeMode = !results && chip === 'free'
+  const list = results ?? (freeMode ? free : trending)
+  const heading = results ? (loading ? 'Mencari…' : `${results.length} hasil`) : freeMode ? 'Bisa dibaca penuh di Talio' : trending.length ? 'Populer minggu ini' : ''
 
   return (
     <div className="page" style={{ padding: '24px 20px 110px' }}>
@@ -103,11 +107,32 @@ export default function Cari() {
         ))}
       </div>
 
+      {!results && !freeMode && free.length > 0 && (
+        <section className="stack" style={{ gap: 12 }}>
+          <div className="between">
+            <h2 className="h2" style={{ fontSize: 20 }}>Baca langsung di Talio</h2>
+            <button className="link-btn" style={{ fontSize: 13 }} onClick={() => setChip('free')}>lihat semua</button>
+          </div>
+          <div className="free-row">
+            {free.slice(0, 10).map((r) => {
+              const libId = added[r.source + r.sourceId] ?? r.inLibrary
+              return (
+                <button key={r.sourceId} onClick={() => (libId ? nav(`/baca/${libId}`) : add(r, 'reading', true))} aria-label={`Baca ${r.title}`}
+                  style={{ flex: 'none', width: 96, border: 0, background: 'none', padding: 0, textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <Cover src={r.coverUrl} title={r.title} w={96} h={144} />
+                  <span style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.25, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{r.title}</span>
+                </button>
+              )
+            })}
+          </div>
+        </section>
+      )}
+
       {heading && <div className="muted" style={{ fontSize: 13, fontWeight: 700 }}>{heading}</div>}
       {error && <div className="err">{error}</div>}
       {results && !loading && results.length === 0 && <div className="empty row" style={{ gap: 14 }}><Maskot pose="bingung" h={88} /><span>Tidak ketemu. Coba kata kunci lain, atau <Link to="/unggah">unggah file milikmu</Link>.</span></div>}
 
-      <div className="stack">
+      <div className="results">
         {list.map((r) => {
           const libId = added[r.source + r.sourceId] ?? r.inLibrary
           const meta = [r.totalPages ? `${r.totalPages} hal` : '', LANG[r.language] ?? '', r.publishedYear ? String(r.publishedYear) : ''].filter(Boolean)
@@ -120,10 +145,13 @@ export default function Cari() {
                 <div className="row" style={{ flexWrap: 'wrap', gap: 4, marginTop: 2 }}>
                   {meta.map((m) => <span key={m} style={{ fontSize: 11, fontWeight: 600, padding: '3px 7px', borderRadius: 6, background: 'var(--soft)' }}>{m}</span>)}
                   {r.freeToRead && <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 7px', borderRadius: 6, background: 'var(--acc-tint)', color: 'var(--acc)' }}>Baca penuh di sini</span>}
+                  {freeMode && r.categories && <span style={{ fontSize: 11, fontWeight: 600, padding: '3px 7px', borderRadius: 6, background: 'var(--soft)' }}>{r.categories}</span>}
                 </div>
                 <div className="row" style={{ marginTop: 'auto', gap: 6, paddingTop: 6 }}>
                   {libId ? (
-                    <Link to={`/buku/${libId}`} className="btn soft" style={{ flex: 1, height: 36, borderRadius: 10, fontSize: 13 }}>Sudah di rakmu</Link>
+                    r.freeToRead
+                      ? <Link to={`/baca/${libId}`} className="btn" style={{ flex: 1, height: 36, borderRadius: 10, fontSize: 13 }}>Lanjut baca</Link>
+                      : <Link to={`/buku/${libId}`} className="btn soft" style={{ flex: 1, height: 36, borderRadius: 10, fontSize: 13 }}>Sudah di rakmu</Link>
                   ) : (
                     <>
                       <button className="btn ghost" style={{ flex: 1, height: 36, borderRadius: 10, fontSize: 13 }} onClick={() => add(r, 'wishlist')}>+ Wishlist</button>

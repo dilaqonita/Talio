@@ -54,7 +54,7 @@ export default function Selesai() {
   }
 
   return (
-    <div className="page no-nav" style={{ padding: '18px 20px 24px', minHeight: '100vh' }}>
+    <div className="page no-nav narrow" style={{ padding: '18px 20px 24px', minHeight: '100vh' }}>
       <Back label="Kembali" />
 
       <div className="row" style={{ gap: 18 }}>

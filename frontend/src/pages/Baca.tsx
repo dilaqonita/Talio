@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import ePub, { type Rendition } from 'epubjs'
 import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from 'pdfjs-dist'
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
@@ -71,7 +71,7 @@ export default function Baca() {
           const t = await api.text(`/api/gutenberg/${det.book.readLink.slice(10)}`)
           if (!off) setText(t)
         } else {
-          setError('Buku ini belum bisa dibaca di aplikasi. Unggah file EPUB atau PDF milikmu untuk membacanya di sini.')
+          setError('Buku ini berhak cipta, jadi isinya tidak tersedia gratis. Lampirkan file EPUB atau PDF milikmu di halaman bukunya.')
         }
       } catch (e) {
         if (!off) setError((e as Error).message)
@@ -137,13 +137,16 @@ export default function Baca() {
         <Back label="Kembali" />
         <Maskot pose="bingung" h={140} style={{ alignSelf: 'center' }} />
         <div className="err">{error}</div>
+        {d && <Link className="btn" to={`/buku/${d.book.id}`}>Ke halaman buku</Link>}
       </div>
     )
   }
   if (!d || (!text && !file)) return <div style={{ minHeight: '100vh', background: t.bg }}><Spinner /></div>
 
   return (
-    <div style={{ position: 'fixed', inset: 0, maxWidth: 480, margin: '0 auto', overflow: 'hidden', background: t.bg, color: t.fg }}>
+    <div style={{ position: 'fixed', inset: 0, overflow: 'hidden', background: t.bg, color: t.fg }}>
+      {/* Kolom baca dibatasi supaya baris tidak terlalu panjang di layar lebar. */}
+      <div style={{ position: 'relative', height: '100%', maxWidth: 760, margin: '0 auto' }}>
       <div style={{ height: 60, display: 'flex', alignItems: 'center', gap: 6, padding: '0 12px', position: 'relative', zIndex: 3 }}>
         <button aria-label="Kembali" onClick={leave} style={{ width: 44, height: 44, border: 0, background: 'none', color: 'inherit', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
@@ -206,6 +209,7 @@ export default function Baca() {
           )}
         </Sheet>
       )}
+      </div>
     </div>
   )
 }
@@ -227,7 +231,7 @@ function TextReader({ text, look, initial, engine, report }: ReaderProps & { tex
   const [page, setPage] = useState(0)
   const frac = useRef(initial.startsWith('t:') ? Number(initial.slice(2)) || 0 : 0)
 
-  const blocks = useMemo(() => text.replace(/\r/g, '').split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => {
+  const blocks = useMemo(() => text.replace(/\r/g, '').split(/\n\s*\n/).map((p) => p.trim()).filter((p) => p && !/^\[Illustration/i.test(p)).map((p) => {
     const one = p.replace(/\s*\n\s*/g, ' ')
     const head = one.length < 80 && /^(chapter|bab|book|part|volume|stave|letter)\b/i.test(one)
     return { head, text: one }

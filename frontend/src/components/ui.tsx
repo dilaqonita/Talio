@@ -4,25 +4,42 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { NavLink, useNavigate } from 'react-router-dom'
 import { LOGO_PATHS } from '../brand'
 
-// ---------- Navigasi bawah ----------
+// ---------- Navigasi: bar bawah di ponsel, sidebar di laptop ----------
 
-export function Nav() {
+const ICON = { width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const
+
+// mobile = false: hanya tampil sebagai sidebar di layar lebar (halaman detail tidak punya bar bawah).
+export function Nav({ mobile = true }: { mobile?: boolean }) {
   return (
-    <nav className="nav" aria-label="Navigasi utama">
+    <nav className={mobile ? 'nav' : 'nav desk-only'} aria-label="Navigasi utama">
+      <NavLink to="/" end className="nav-logo" aria-label="Talio, ke beranda"><Wordmark size={26} /></NavLink>
       <NavLink to="/" end>
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" /></svg>
+        <svg {...ICON}><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" /></svg>
         Beranda
       </NavLink>
       <NavLink to="/rak">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 19V5a1 1 0 0 1 1-1h3v15" /><path d="M8 4h3v15" /><path d="m14 5 3-.8 3.4 13.5-3 .8z" /><path d="M3 20h18" /></svg>
+        <svg {...ICON}><path d="M4 19V5a1 1 0 0 1 1-1h3v15" /><path d="M8 4h3v15" /><path d="m14 5 3-.8 3.4 13.5-3 .8z" /><path d="M3 20h18" /></svg>
         Rak
       </NavLink>
-      <NavLink to="/cari" className="plus" aria-label="Tambah buku">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+      <NavLink to="/cari" className="plus" aria-label="Cari dan tambah buku">
+        <svg {...ICON} width={24} height={24} strokeWidth={2.4}><path d="M12 5v14M5 12h14" /></svg>
+        <span className="desk-label">Cari buku</span>
       </NavLink>
       <NavLink to="/statistik">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 20V10" /><path d="M10 20V4" /><path d="M16 20v-7" /><path d="M22 20H2" /></svg>
+        <svg {...ICON}><path d="M4 20V10" /><path d="M10 20V4" /><path d="M16 20v-7" /><path d="M22 20H2" /></svg>
         Statistik
+      </NavLink>
+      <NavLink to="/kalender" className="nav-extra">
+        <svg {...ICON}><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+        Kalender
+      </NavLink>
+      <NavLink to="/kutipan" className="nav-extra">
+        <svg {...ICON}><path d="M10 11H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v6c0 3-2 5-5 6" /><path d="M20 11h-4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v6c0 3-2 5-5 6" /></svg>
+        Kutipan
+      </NavLink>
+      <NavLink to="/unggah" className="nav-extra">
+        <svg {...ICON}><path d="M12 16V4M7 9l5-5 5 5M4 20h16" /></svg>
+        Unggahan
       </NavLink>
     </nav>
   )

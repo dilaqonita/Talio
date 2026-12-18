@@ -1,4 +1,4 @@
-// auth.tsx — menyimpan data user yang sedang login untuk seluruh aplikasi.
+// auth.tsx — data pemilik rak (tanpa akun; dikenali lewat cookie) untuk seluruh aplikasi.
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { api, type Me } from './api'
@@ -8,7 +8,7 @@ interface AuthState {
   loading: boolean
   setMe: (m: Me | null) => void
   refresh: () => Promise<void>
-  logout: () => Promise<void>
+  start: () => Promise<Me>
 }
 
 const AuthCtx = createContext<AuthState>(null!)
@@ -34,12 +34,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('sesi-habis', onExpired)
   }, [refresh])
 
-  const logout = useCallback(async () => {
-    await api.post('/api/auth/logout').catch(() => {})
-    setMe(null)
+  // Tombol "Mulai": server membuat rak baru untuk browser ini.
+  const start = useCallback(async () => {
+    const m = await api.post<Me>('/api/auth/start')
+    setMe(m)
+    return m
   }, [])
 
-  return <AuthCtx.Provider value={{ me, loading, setMe, refresh, logout }}>{children}</AuthCtx.Provider>
+  return <AuthCtx.Provider value={{ me, loading, setMe, refresh, start }}>{children}</AuthCtx.Provider>
 }
 
 export const useAuth = () => useContext(AuthCtx)

@@ -59,8 +59,9 @@ type extracted struct {
 }
 
 // POST /api/uploads (multipart, field "file")
-func (a *App) handleUpload(w http.ResponseWriter, r *http.Request) {
-	uid := userID(r)
+// receiveFile menyimpan file EPUB/PDF dari form ke disk dan memastikan isinya benar.
+// Kalau gagal, pesan error sudah dikirim dan ok = false.
+func (a *App) receiveFile(w http.ResponseWriter, r *http.Request, uid int64) (diskPath, format, filename string, size int64, ok bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxUpload+1<<20)
 	file, header, err := r.FormFile("file")
 	if err != nil {
@@ -68,9 +69,10 @@ func (a *App) handleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer file.Close()
+	filename = header.Filename
 
-	ext := strings.ToLower(filepath.Ext(header.Filename))
-	format := strings.TrimPrefix(ext, ".")
+	ext := strings.ToLower(filepath.Ext(filename))
+	format = strings.TrimPrefix(ext, ".")
 	if format != "pdf" && format != "epub" {
 		writeError(w, http.StatusBadRequest, "Hanya file EPUB atau PDF.")
 		return
@@ -79,13 +81,13 @@ func (a *App) handleUpload(w http.ResponseWriter, r *http.Request) {
 	_ = os.MkdirAll(dir, 0o755)
 	buf := make([]byte, 12)
 	_, _ = rand.Read(buf)
-	diskPath := filepath.Join(dir, hex.EncodeToString(buf)+ext)
+	diskPath = filepath.Join(dir, hex.EncodeToString(buf)+ext)
 	out, err := os.Create(diskPath)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Gagal menyimpan file.")
 		return
 	}
-	size, err := io.Copy(out, file)
+	size, err = io.Copy(out, file)
 	out.Close()
 	if err != nil {
 		os.Remove(diskPath)
@@ -104,6 +106,17 @@ func (a *App) handleUpload(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "Isi file bukan "+strings.ToUpper(format)+" yang valid.")
 		return
 	}
+	return diskPath, format, filename, size, true
+}
+
+func (a *App) handleUpload(w http.ResponseWriter, r *http.Request) {
+	uid := userID(r)
+	diskPath, format, filename, size, ok := a.receiveFile(w, r, uid)
+	if !ok {
+		return
+	}
+	ext := "." + format
+	var err error
 
 	// 1. Metadata & teks awal dari file
 	var ex extracted
@@ -177,7 +190,7 @@ func (a *App) handleUpload(w http.ResponseWriter, r *http.Request) {
 	missing := meta.Title == "" || meta.Authors == "" || meta.Publisher == "" || meta.PublishedYear == 0 ||
 		meta.Language == "" || meta.Categories == ""
 	if a.ai != nil && missing && strings.TrimSpace(ex.text) != "" {
-		if ai, err := a.ai.extract(ctx, header.Filename, ex.text, meta); err != nil {
+		if ai, err := a.ai.extract(ctx, filename, ex.text, meta); err != nil {
 			log.Println("AI gagal melengkapi data:", err)
 		} else {
 			steps["ai"] = true
@@ -195,7 +208,7 @@ func (a *App) handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	meta.Language = languageName(meta.Language)
 	if meta.Title == "" {
-		meta.Title = strings.TrimSuffix(header.Filename, ext)
+		meta.Title = strings.TrimSuffix(filename, ext)
 	}
 
 	meta.Source = "upload"
@@ -207,7 +220,7 @@ func (a *App) handleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := a.db.Exec(`INSERT INTO uploads (user_id, book_id, filename, format, size, path) VALUES (?,?,?,?,?,?)`,
-		uid, bookID, header.Filename, format, size, diskPath)
+		uid, bookID, filename, format, size, diskPath)
 	if err != nil {
 		_, _ = a.db.Exec(`DELETE FROM books WHERE id = ?`, bookID)
 		os.Remove(diskPath)
@@ -623,7 +636,8 @@ func (a *App) removeUploadFiles(uid, bookID int64) {
 	}
 }
 
-// DELETE /api/uploads/{id} — file, sampul, dan bukunya ikut terhapus.
+// DELETE /api/uploads/{id} — buku yang dibuat dari unggahan ikut terhapus. Kalau filenya
+// dilampirkan ke buku dari Cari, yang dilepas hanya filenya; catatan bacanya tetap.
 func (a *App) handleDeleteUpload(w http.ResponseWriter, r *http.Request) {
 	uid := userID(r)
 	id, _ := pathID(r)
@@ -632,7 +646,68 @@ func (a *App) handleDeleteUpload(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "File tidak ditemukan.")
 		return
 	}
+	var source, cover string
+	_ = a.db.QueryRow(`SELECT source, cover_url FROM books WHERE id = ? AND user_id = ?`, bookID, uid).Scan(&source, &cover)
 	a.removeUploadFiles(uid, bookID)
-	_, _ = a.db.Exec(`DELETE FROM books WHERE id = ? AND user_id = ?`, bookID, uid)
+	if source == "upload" {
+		_, _ = a.db.Exec(`DELETE FROM books WHERE id = ? AND user_id = ?`, bookID, uid)
+	} else {
+		_, _ = a.db.Exec(`DELETE FROM uploads WHERE book_id = ? AND user_id = ?`, bookID, uid)
+		_, _ = a.db.Exec(`UPDATE books SET read_pos = '' WHERE id = ? AND user_id = ?`, bookID, uid)
+		if strings.HasPrefix(cover, "/api/uploads/") {
+			_, _ = a.db.Exec(`UPDATE books SET cover_url = '' WHERE id = ? AND user_id = ?`, bookID, uid)
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// POST /api/books/{id}/file — lampirkan EPUB/PDF milik sendiri ke buku yang sudah ada di rak
+// (misalnya buku dari Cari yang berhak cipta), supaya bisa dibaca di Talio.
+// Data bukunya tidak diubah, kecuali jumlah halaman & sampul yang masih kosong.
+func (a *App) handleAttachFile(w http.ResponseWriter, r *http.Request) {
+	uid := userID(r)
+	bookID, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusNotFound, "Buku tidak ditemukan.")
+		return
+	}
+	b, err := a.getBook(uid, bookID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "Buku tidak ditemukan.")
+		return
+	}
+	diskPath, format, filename, size, ok := a.receiveFile(w, r, uid)
+	if !ok {
+		return
+	}
+	// Satu buku satu file: file lama diganti.
+	a.removeUploadFiles(uid, bookID)
+	_, _ = a.db.Exec(`DELETE FROM uploads WHERE book_id = ? AND user_id = ?`, bookID, uid)
+
+	res, err := a.db.Exec(`INSERT INTO uploads (user_id, book_id, filename, format, size, path) VALUES (?,?,?,?,?,?)`,
+		uid, bookID, filename, format, size, diskPath)
+	if err != nil {
+		os.Remove(diskPath)
+		writeError(w, http.StatusInternalServerError, "Gagal menyimpan file.")
+		return
+	}
+	upID, _ := res.LastInsertId()
+	// Posisi baca lama (misalnya dari teks Gutenberg) tidak cocok dengan file baru.
+	_, _ = a.db.Exec(`UPDATE books SET read_pos = '' WHERE id = ? AND user_id = ?`, bookID, uid)
+
+	var ex extracted
+	if format == "epub" {
+		ex, err = readEPUB(diskPath)
+	} else {
+		ex, err = readPDF(diskPath)
+	}
+	if err == nil {
+		if b.TotalPages == 0 && ex.pages > 0 {
+			_, _ = a.db.Exec(`UPDATE books SET total_pages = ? WHERE id = ? AND user_id = ?`, ex.pages, bookID, uid)
+		}
+		if b.CoverURL == "" && len(ex.cover) > 0 {
+			a.saveCover(uid, upID, bookID, ex.cover)
+		}
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"uploadId": upID, "format": format})
 }

@@ -70,10 +70,8 @@ func main() {
 	mux := http.NewServeMux()
 	auth := app.requireAuth
 
-	// Akun
-	mux.HandleFunc("POST /api/auth/register", app.handleRegister)
-	mux.HandleFunc("POST /api/auth/login", app.handleLogin)
-	mux.HandleFunc("POST /api/auth/logout", app.handleLogout)
+	// Rak tanpa akun (cookie)
+	mux.HandleFunc("POST /api/auth/start", app.handleStart)
 	mux.HandleFunc("GET /api/me", auth(app.handleMe))
 	mux.HandleFunc("PUT /api/goals", auth(app.handleSetGoal))
 
@@ -83,6 +81,7 @@ func main() {
 	mux.HandleFunc("GET /api/books/{id}", auth(app.handleGetBook))
 	mux.HandleFunc("PATCH /api/books/{id}", auth(app.handleUpdateBook))
 	mux.HandleFunc("DELETE /api/books/{id}", auth(app.handleDeleteBook))
+	mux.HandleFunc("POST /api/books/{id}/file", auth(app.handleAttachFile))
 
 	// Catatan bacaan (CRUD)
 	mux.HandleFunc("POST /api/books/{id}/sessions", auth(app.handleAddSession))
@@ -107,6 +106,7 @@ func main() {
 	// Cari buku & baca buku domain publik
 	mux.HandleFunc("GET /api/search", auth(app.handleSearch))
 	mux.HandleFunc("GET /api/trending", auth(app.handleTrending))
+	mux.HandleFunc("GET /api/free", auth(app.handleFree))
 	mux.HandleFunc("GET /api/gutenberg/{id}", auth(app.handleGutenbergText))
 
 	// Unggah EPUB/PDF milik sendiri

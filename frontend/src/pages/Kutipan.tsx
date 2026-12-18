@@ -39,7 +39,7 @@ export default function Kutipan() {
   // Tanpa ?id: daftar semua kutipan untuk dipilih.
   if (!q) {
     return (
-      <div className="page no-nav">
+      <div className="page no-nav narrow">
         <Back label="Kembali" />
         <h1 className="h1" style={{ fontSize: 30, marginTop: -6 }}>kutipanku</h1>
         {quotes.length === 0 && <div className="empty row" style={{ gap: 14 }}><Maskot pose="kaget" h={84} /><span>Belum ada kutipan. Simpan kalimat favorit dari halaman buku yang sedang kamu baca.</span></div>}
@@ -79,7 +79,7 @@ export default function Kutipan() {
   }
 
   return (
-    <div className="page no-nav" style={{ paddingTop: 18, minHeight: '100vh' }}>
+    <div className="page no-nav narrow" style={{ paddingTop: 18, minHeight: '100vh' }}>
       <Back label="Kembali" />
       <h1 className="h1" style={{ fontSize: 28, lineHeight: 1.1, marginTop: -6 }}>Kartu kutipan</h1>
 

@@ -1,12 +1,12 @@
 package main
 
-// auth.go — daftar, masuk, keluar, dan "siapa yang sedang login".
+// auth.go — mengenali pemilik rak tanpa akun.
 //
 // Cara kerjanya:
-//  1. Password disimpan sebagai hash bcrypt (tidak bisa dibalik ke password asli).
-//  2. Setelah login, server membuat token acak dan menaruhnya di cookie "sesi".
-//  3. Di database hanya disimpan hash SHA-256 dari token itu, jadi kalau database
+//  1. Saat tombol "Mulai" ditekan, server membuat rak baru dan token acak di cookie "sesi".
+//  2. Di database hanya disimpan hash SHA-256 dari token itu, jadi kalau database
 //     bocor pun token aslinya tetap aman.
+//  3. Setiap aplikasi dibuka, masa berlaku cookie diperpanjang.
 
 import (
 	"context"
@@ -16,16 +16,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
-	"net/mail"
-	"strings"
 	"time"
-
-	"golang.org/x/crypto/bcrypt"
 )
 
 const (
 	cookieName = "sesi"
-	sessionTTL = 30 * 24 * time.Hour
+	sessionTTL = 400 * 24 * time.Hour // batas maksimal cookie di Chrome
 )
 
 type ctxKey struct{}
@@ -55,6 +51,11 @@ func (a *App) startSession(w http.ResponseWriter, uid int64) error {
 	if err != nil {
 		return err
 	}
+	a.setCookie(w, token, expires)
+	return nil
+}
+
+func (a *App) setCookie(w http.ResponseWriter, token string, expires time.Time) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     cookieName,
 		Value:    token,
@@ -64,7 +65,6 @@ func (a *App) startSession(w http.ResponseWriter, uid int64) error {
 		SameSite: http.SameSiteLaxMode,
 		Secure:   a.secureCookie,
 	})
-	return nil
 }
 
 // requireAuth membungkus handler: kalau belum login → 401.
@@ -89,46 +89,27 @@ func (a *App) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-type authInput struct {
-	Name     string `json:"name"`
-	Email    string `json:"email"`
-	Password string `json:"password"`
-}
-
-func (a *App) handleRegister(w http.ResponseWriter, r *http.Request) {
-	var in authInput
-	if !readJSON(w, r, &in) {
-		return
-	}
-	in.Name = strings.TrimSpace(in.Name)
-	in.Email = strings.ToLower(strings.TrimSpace(in.Email))
-	if in.Name == "" {
-		writeError(w, http.StatusBadRequest, "Nama wajib diisi.")
-		return
-	}
-	if _, err := mail.ParseAddress(in.Email); err != nil {
-		writeError(w, http.StatusBadRequest, "Format email tidak valid.")
-		return
-	}
-	if len(in.Password) < 6 {
-		writeError(w, http.StatusBadRequest, "Password minimal 6 karakter.")
-		return
-	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcrypt.DefaultCost)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Gagal memproses password.")
-		return
-	}
-	res, err := a.db.Exec(
-		`INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)`,
-		in.Name, in.Email, string(hash),
-	)
-	if err != nil {
-		if strings.Contains(err.Error(), "UNIQUE") {
-			writeError(w, http.StatusConflict, "Email ini sudah terdaftar. Coba masuk.")
+// POST /api/auth/start — tombol "Mulai". Tidak ada email atau password: server membuat
+// rak baru dan menandai browser ini lewat cookie. Selama cookie-nya ada, raknya tetap sama.
+func (a *App) handleStart(w http.ResponseWriter, r *http.Request) {
+	// Browser yang sudah punya rak tidak dibuatkan rak baru.
+	if c, err := r.Cookie(cookieName); err == nil && c.Value != "" {
+		var uid int64
+		if a.db.QueryRow(`SELECT user_id FROM auth_sessions WHERE token_hash = ? AND expires_at > datetime('now')`,
+			hashToken(c.Value)).Scan(&uid) == nil {
+			a.writeMe(w, uid)
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "Gagal membuat akun.")
+	}
+	buf := make([]byte, 12)
+	if _, err := rand.Read(buf); err != nil {
+		writeError(w, http.StatusInternalServerError, "Gagal membuat rak.")
+		return
+	}
+	// Kolom email & password peninggalan versi berakun; diisi penanda acak supaya tetap unik.
+	res, err := a.db.Exec(`INSERT INTO users (name, email, password_hash) VALUES ('', ?, '')`, "tamu:"+hex.EncodeToString(buf))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Gagal membuat rak.")
 		return
 	}
 	uid, _ := res.LastInsertId()
@@ -140,37 +121,14 @@ func (a *App) handleRegister(w http.ResponseWriter, r *http.Request) {
 	a.writeMe(w, uid)
 }
 
-func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
-	var in authInput
-	if !readJSON(w, r, &in) {
-		return
-	}
-	email := strings.ToLower(strings.TrimSpace(in.Email))
-	var uid int64
-	var hash string
-	err := a.db.QueryRow(`SELECT id, password_hash FROM users WHERE email = ?`, email).Scan(&uid, &hash)
-	// Pesan sengaja dibuat sama untuk "email tidak ada" dan "password salah"
-	// supaya orang lain tidak bisa menebak email mana yang terdaftar.
-	if err != nil || bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Password)) != nil {
-		writeError(w, http.StatusUnauthorized, "Email atau password salah.")
-		return
-	}
-	if err := a.startSession(w, uid); err != nil {
-		writeError(w, http.StatusInternalServerError, "Gagal membuat sesi.")
-		return
-	}
-	a.writeMe(w, uid)
-}
-
-func (a *App) handleLogout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(cookieName); err == nil {
-		_, _ = a.db.Exec(`DELETE FROM auth_sessions WHERE token_hash = ?`, hashToken(c.Value))
-	}
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true})
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
-}
-
+// GET /api/me — sekaligus memperpanjang cookie, jadi rak tidak "hilang" selama aplikasinya dipakai.
 func (a *App) handleMe(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(cookieName); err == nil {
+		expires := time.Now().Add(sessionTTL)
+		_, _ = a.db.Exec(`UPDATE auth_sessions SET expires_at = ? WHERE token_hash = ?`,
+			expires.UTC().Format("2006-01-02 15:04:05"), hashToken(c.Value))
+		a.setCookie(w, c.Value, expires)
+	}
 	a.writeMe(w, userID(r))
 }
 

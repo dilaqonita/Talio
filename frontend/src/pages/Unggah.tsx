@@ -110,7 +110,7 @@ export default function Unggah() {
   }
 
   return (
-    <div className="page no-nav" style={{ paddingTop: 18 }}>
+    <div className="page no-nav narrow" style={{ paddingTop: 18 }}>
       <Back label="Kembali" />
       <div style={{ marginTop: -6 }}>
         <h1 className="h1">bukumu</h1>

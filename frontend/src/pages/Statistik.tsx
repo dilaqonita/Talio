@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { api, BLN, parseDate, type Stats } from '../api'
 import { useAuth } from '../auth'
 import { Flame, Spinner, useToast } from '../components/ui'
@@ -12,11 +12,10 @@ function level(p: number) {
 }
 
 export default function Statistik() {
-  const { me, logout } = useAuth()
+  const { me } = useAuth()
   const [s, setS] = useState<Stats | null>(null)
   const [picked, setPicked] = useState('')
   const toast = useToast()
-  const nav = useNavigate()
 
   useEffect(() => {
     api.get<Stats>('/api/stats').then(setS).catch((e) => toast(e.message))
@@ -129,10 +128,6 @@ export default function Statistik() {
         <MenuRow to="/kutipan" label="Kutipanku" />
         <MenuRow to="/unggah" label="Buku unggahanku" />
         <MenuRow to={`/target?year=${s.year}&n=${s.goal || me?.goal || 12}`} label={`Ubah target ${s.year}`} />
-        <button className="between" onClick={async () => { await logout(); nav('/masuk', { replace: true }) }}
-          style={{ width: '100%', minHeight: 52, border: 0, background: 'none', padding: 0, fontWeight: 700, color: 'var(--acc)' }}>
-          Keluar dari {me?.name || 'akun'}
-        </button>
       </div>
     </div>
   )
